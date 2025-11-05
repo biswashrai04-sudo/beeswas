@@ -1,0 +1,406 @@
+{
+  "name": "Beeswas Crypto Indicator Automation",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": {
+        "hook": 1,
+        "maxResults": 1
+      },
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        },
+        "restore": {
+          "parameters": {
+            "hook": {
+              "data": {
+                "editable": "true"
+              },
+              "label": "Crypto Price Update Webhook"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "hook",
+            "type": "hook",
+            "label": "Webhook",
+            "required": true
+          }
+        ],
+        "expect": [
+          {
+            "name": "symbol",
+            "type": "text",
+            "label": "Crypto Symbol",
+            "required": true
+          },
+          {
+            "name": "price",
+            "type": "number",
+            "label": "Current Price",
+            "required": true
+          },
+          {
+            "name": "volume",
+            "type": "number",
+            "label": "24h Volume"
+          },
+          {
+            "name": "change_24h",
+            "type": "number",
+            "label": "24h Change %"
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {},
+      "mapper": {
+        "url": "https://api.coingecko.com/api/v3/simple/price",
+        "serializeUrl": false,
+        "method": "get",
+        "headers": [],
+        "qs": [
+          {
+            "name": "ids",
+            "value": "{{1.symbol}}"
+          },
+          {
+            "name": "vs_currencies",
+            "value": "usd"
+          },
+          {
+            "name": "include_24hr_vol",
+            "value": "true"
+          },
+          {
+            "name": "include_24hr_change",
+            "value": "true"
+          }
+        ],
+        "bodyType": "raw",
+        "parseResponse": true,
+        "timeout": 300000
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0
+        },
+        "restore": {
+          "expect": {
+            "method": {
+              "mode": "chose",
+              "label": "GET"
+            },
+            "bodyType": {
+              "label": "Raw"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate all states as errors",
+            "required": true
+          }
+        ],
+        "expect": [
+          {
+            "name": "url",
+            "type": "url",
+            "label": "URL",
+            "required": true
+          },
+          {
+            "name": "method",
+            "type": "select",
+            "label": "Method",
+            "required": true,
+            "validate": {
+              "enum": ["get", "post", "put", "patch", "delete"]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "mapper": null,
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 4,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "price_change",
+                "scope": "roundtrip",
+                "value": "{{2.data[1.symbol].usd_24h_change}}"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 900,
+                  "y": -150
+                },
+                "restore": {
+                  "expect": {
+                    "scope": {
+                      "label": "One cycle"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": 5,
+              "module": "slack:ActionSendMessage",
+              "version": 1,
+              "parameters": {
+                "connection": 1
+              },
+              "mapper": {
+                "channel": "#crypto-alerts",
+                "text": "🚨 *BULLISH SIGNAL*\n\n*Symbol:* {{1.symbol}}\n*Current Price:* ${{2.data[1.symbol].usd}}\n*24h Change:* +{{formatNumber(2.data[1.symbol].usd_24h_change; 2; .; ,)}}%\n*24h Volume:* ${{formatNumber(2.data[1.symbol].usd_24h_vol; 0; .; ,)}}\n\n_Indicator suggests strong upward momentum_",
+                "attachments": [],
+                "as_user": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1200,
+                  "y": -150
+                },
+                "restore": {
+                  "parameters": {
+                    "connection": {
+                      "data": {
+                        "scoped": "true",
+                        "connection": "slack"
+                      },
+                      "label": "Slack Connection"
+                    }
+                  },
+                  "expect": {
+                    "as_user": {
+                      "mode": "chose"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "metadata": {
+            "designer": {
+              "label": "Bullish Signal (>5% increase)"
+            }
+          },
+          "filter": {
+            "name": "Bullish Indicator",
+            "conditions": [
+              [
+                {
+                  "a": "{{2.data[1.symbol].usd_24h_change}}",
+                  "b": "5",
+                  "o": "number:greater"
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "flow": [
+            {
+              "id": 6,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "price_change",
+                "scope": "roundtrip",
+                "value": "{{2.data[1.symbol].usd_24h_change}}"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 900,
+                  "y": 0
+                },
+                "restore": {
+                  "expect": {
+                    "scope": {
+                      "label": "One cycle"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": 7,
+              "module": "slack:ActionSendMessage",
+              "version": 1,
+              "parameters": {
+                "connection": 1
+              },
+              "mapper": {
+                "channel": "#crypto-alerts",
+                "text": "⚠️ *BEARISH SIGNAL*\n\n*Symbol:* {{1.symbol}}\n*Current Price:* ${{2.data[1.symbol].usd}}\n*24h Change:* {{formatNumber(2.data[1.symbol].usd_24h_change; 2; .; ,)}}%\n*24h Volume:* ${{formatNumber(2.data[1.symbol].usd_24h_vol; 0; .; ,)}}\n\n_Indicator suggests downward pressure_",
+                "attachments": [],
+                "as_user": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1200,
+                  "y": 0
+                },
+                "restore": {
+                  "parameters": {
+                    "connection": {
+                      "data": {
+                        "scoped": "true",
+                        "connection": "slack"
+                      },
+                      "label": "Slack Connection"
+                    }
+                  },
+                  "expect": {
+                    "as_user": {
+                      "mode": "chose"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "metadata": {
+            "designer": {
+              "label": "Bearish Signal (<-5% decrease)"
+            }
+          },
+          "filter": {
+            "name": "Bearish Indicator",
+            "conditions": [
+              [
+                {
+                  "a": "{{2.data[1.symbol].usd_24h_change}}",
+                  "b": "-5",
+                  "o": "number:less"
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "flow": [
+            {
+              "id": 8,
+              "module": "google-sheets:ActionAddRow",
+              "version": 2,
+              "parameters": {
+                "connection": 2,
+                "mode": "select",
+                "spreadsheetId": "/your-spreadsheet-id",
+                "sheetId": "Sheet1"
+              },
+              "mapper": {
+                "values": {
+                  "0": "{{formatDate(now; \"YYYY-MM-DD HH:mm:ss\")}}",
+                  "1": "{{1.symbol}}",
+                  "2": "{{2.data[1.symbol].usd}}",
+                  "3": "{{2.data[1.symbol].usd_24h_change}}",
+                  "4": "{{2.data[1.symbol].usd_24h_vol}}",
+                  "5": "NEUTRAL"
+                },
+                "insertUnformatted": false
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1200,
+                  "y": 150
+                },
+                "restore": {
+                  "parameters": {
+                    "connection": {
+                      "data": {
+                        "scoped": "true",
+                        "connection": "google"
+                      },
+                      "label": "Google Sheets Connection"
+                    },
+                    "mode": {
+                      "label": "Select from list"
+                    }
+                  },
+                  "expect": {
+                    "insertUnformatted": {
+                      "mode": "chose"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "metadata": {
+            "designer": {
+              "label": "Neutral - Log to Google Sheets"
+            }
+          },
+          "filter": {
+            "name": "Neutral Indicator",
+            "conditions": [
+              [
+                {
+                  "a": "{{2.data[1.symbol].usd_24h_change}}",
+                  "b": "-5",
+                  "o": "number:greaterOrEqual"
+                },
+                {
+                  "a": "{{2.data[1.symbol].usd_24h_change}}",
+                  "b": "5",
+                  "o": "number:lessOrEqual"
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "zone": "us1.make.com"
+  }
+}
